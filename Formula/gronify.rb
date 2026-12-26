@@ -1,8 +1,8 @@
 class Gronify < Formula
   desc "Flatten, search, and unflatten JSON from the command-line"
   homepage "https://github.com/1solomonwakhungu/gronify"
-  url "https://github.com/1solomonwakhungu/gronify/releases/download/v1.4.1/gronify-v1.4.1.tar.gz"
-  sha256 "4f6c23f6f9a8e7ebb9e3d763dcc1e4c11b022c67eead85dccb4e07c408aac78d"
+  url "https://github.com/1solomonwakhungu/gronify/releases/download/v1.4.2/gronify-v1.4.2.tar.gz"
+  sha256 "5a1391e944bd9d1a2f07e03186e35c218ff2e7b3a0039e17a0e5cf08799d5c9d"
   license "MIT"
 
   depends_on "node@22"
