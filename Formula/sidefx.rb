@@ -3,8 +3,8 @@ class Sidefx < Formula
 
   desc "Outbound effects journal, MCP proxy, and receipts for AI agents"
   homepage "https://github.com/1solomonwakhungu/sidefx"
-  url "https://files.pythonhosted.org/packages/57/62/84af8b294a1bd07a24530b1dfddd4d06425f5c17f118c2feb4308e170ce5/sidefx-0.1.4.tar.gz"
-  sha256 "226cf9132dcce25dcbc10fe33c19ecd9f2d1c75a99b3f7fe505ff7bcbcfd96d1"
+  url "https://files.pythonhosted.org/packages/bd/d1/b088f8107403cf494f74eafbf00bf2609967fea57390c51d3fdc1161afb9/sidefx-0.1.6.tar.gz"
+  sha256 "01ee8916e23a838adcfccd338d3ef958004fff7d7815264413e074f1f261fba0"
   license "MIT"
 
   depends_on "python@3.14"
