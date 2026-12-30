@@ -16,14 +16,6 @@ on:
         description: Python package name, to also regenerate the formula's resources
         type: string
         default: ""
-      url:
-        description: Explicit source archive URL (used for zero-dependency PyPI formulae)
-        type: string
-        default: ""
-      sha256:
-        description: Explicit source archive SHA-256 (paired with url)
-        type: string
-        default: ""
       commit:
         description: Commit the tested formula to main
         type: boolean
@@ -44,20 +36,12 @@ jobs:
           FORMULA: ${{ inputs.formula }}
           VERSION: ${{ inputs.version }}
           PYTHON_PACKAGE: ${{ inputs.python-package }}
-          SOURCE_URL: ${{ inputs.url }}
-          SOURCE_SHA256: ${{ inputs.sha256 }}
         run: |
           set -euo pipefail
-          if [[ -n "$SOURCE_URL" && -n "$SOURCE_SHA256" && -z "$PYTHON_PACKAGE" ]]; then
-            # Zero-dependency PyPI formula: update url and sha256 directly without
-            # invoking update-python-resources (which enforces a 24h PyPI cooldown).
-            args=(--write-only --no-audit --url "$SOURCE_URL" --sha256 "$SOURCE_SHA256")
-          else
-            args=(--write-only --no-audit --version "$VERSION")
-            if [[ -n "$PYTHON_PACKAGE" ]]; then
-              # Also regenerates the formula's Python resource blocks.
-              args+=(--python-package-name "$PYTHON_PACKAGE")
-            fi
+          args=(--write-only --no-audit --version "$VERSION")
+          if [[ -n "$PYTHON_PACKAGE" ]]; then
+            # Also regenerates the formula's Python resource blocks.
+            args+=(--python-package-name "$PYTHON_PACKAGE")
           fi
           brew bump-formula-pr "${args[@]}" "1solomonwakhungu/tap/$FORMULA"
           git diff --exit-code --quiet -- "Formula/$FORMULA.rb" && {

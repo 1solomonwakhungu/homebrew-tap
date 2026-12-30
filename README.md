@@ -173,5 +173,5 @@ brew uninstall --cask kfleet
 ## Automation & maintenance
 
 - `Casks/kfleet.rb` is generated and updated automatically by GoReleaser on each `kfleet` release.
-- All six formulae are checked every 6 hours against upstream GitHub Releases and PyPI (respecting Homebrew's 24-hour PyPI cooldown for formulae with Python resource dependencies), audited with `brew audit --strict`, and verified with `brew install --build-from-source` and `brew test` on macOS and Ubuntu before bumping.
+- All six formulae are checked daily against upstream GitHub Releases and PyPI (respecting Homebrew's 24-hour PyPI cooldown), audited with `brew audit --strict`, and verified with `brew install --build-from-source` and `brew test` on macOS and Ubuntu before bumping.
 - Report formula or packaging issues in [this repository's issue tracker](https://github.com/1solomonwakhungu/homebrew-tap/issues); report tool bugs in the respective upstream repository linked above.
