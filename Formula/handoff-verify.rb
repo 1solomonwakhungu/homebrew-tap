@@ -3,8 +3,8 @@ class HandoffVerify < Formula
 
   desc "Deterministic, zero-LLM claim and scope verifier for AI coding agents"
   homepage "https://github.com/1solomonwakhungu/handoff-verify"
-  url "https://files.pythonhosted.org/packages/ac/9f/d89d48d8ff2bc0ecc2f1ab68cce4c95b7c3ef4ab9c46efcd7457fde07d7b/handoff_verify-0.2.0.tar.gz"
-  sha256 "569156950e27dfc836e5fdca3c58ba9f6eb972f9430ac2940cd7ec2b2b7d2fdf"
+  url "https://files.pythonhosted.org/packages/1a/ac/1f7344359d40e6f53dccaae8fdd29a3b1bdab233b219459909ed11a358c6/handoff_verify-0.4.1.tar.gz"
+  sha256 "369e5a66bfa6ac1dcfcbc3ac3b765929ab38bd35d8d1f2e6fd74cc78e0afb0d0"
   license "MIT"
 
   depends_on "python@3.14"

@@ -1,6 +1,6 @@
 name: Update Formulae
 
-# Checks each formula's upstream daily and lands version bumps on main.
+# Checks each formula's upstream every 6 hours and lands version bumps on main.
 #
 # This uses only GITHUB_TOKEN. GitHub doesn't start workflows for pushes or
 # pull requests made with GITHUB_TOKEN, and this repository doesn't let
@@ -13,7 +13,7 @@ name: Update Formulae
 
 on:
   schedule:
-    - cron: "23 7 * * *"
+    - cron: "23 */6 * * *"
   workflow_dispatch:
     inputs:
       formula:
@@ -57,27 +57,43 @@ jobs:
             "sidefx|pypi|sidefx|sidefx"
           )
 
-          # Look up one formula's upstream version. Prints the version when
-          # its release files are downloadable, prints nothing when the
-          # release isn't complete yet, and fails when the lookup fails.
+          # Look up one formula's upstream version. Sets RESOLVED_VERSION,
+          # RESOLVED_URL, RESOLVED_SHA256, and RESOLVED_PYTHON_PKG. Leaves
+          # RESOLVED_VERSION empty when the release isn't ready yet, and returns
+          # non-zero when the lookup fails.
           latest_version() {
-            local source="$1" upstream="$2" current="$3" current_url="$4" latest url
+            local source="$1" upstream="$2" current="$3" current_url="$4" python_pkg="$5" formula_resources="$6"
+            local latest url
+            RESOLVED_VERSION=""
+            RESOLVED_URL=""
+            RESOLVED_SHA256=""
+            RESOLVED_PYTHON_PKG="$python_pkg"
             case "$source" in
               pypi)
-                local json sdist_uploaded
+                local json sdist_uploaded sdist_url sdist_sha runtime_deps
                 json="$(curl --fail --silent --show-error --retry 3 "https://pypi.org/pypi/$upstream/json")"
                 latest="$(jq -r .info.version <<<"$json")"
                 # bump-formula-pr needs the sdist, which can be uploaded
                 # after the wheels.
                 sdist_uploaded="$(jq -r '[.urls[] | select(.packagetype == "sdist")][0].upload_time_iso_8601 // ""' <<<"$json")"
-                if [[ -z "$sdist_uploaded" ]]; then
+                sdist_url="$(jq -r '[.urls[] | select(.packagetype == "sdist")][0].url // ""' <<<"$json")"
+                sdist_sha="$(jq -r '[.urls[] | select(.packagetype == "sdist")][0].digests.sha256 // ""' <<<"$json")"
+                if [[ -z "$sdist_uploaded" || -z "$sdist_url" || -z "$sdist_sha" ]]; then
                   echo "::notice::$upstream $latest has no sdist on PyPI yet" >&2
                   return 0
                 fi
-                # Homebrew's PyPI resource resolver enforces a 1-day cooldown
-                # (--uploaded-prior-to=P1D). Wait until the sdist ages past
-                # 24h instead of failing the daily check.
-                if [[ -n "$latest" && "$latest" != "$current" ]]; then
+                runtime_deps="$(jq -r '[(.info.requires_dist // [])[] | select(test(";\\s*extra\\s*==") | not)] | length' <<<"$json")"
+                if (( runtime_deps == 0 && formula_resources == 0 )); then
+                  # Zero third-party Python dependencies and no formula resource
+                  # blocks: update url and sha256 directly without invoking
+                  # Homebrew's PyPI resource resolver (no 24h cooldown needed).
+                  RESOLVED_PYTHON_PKG=""
+                  RESOLVED_URL="$sdist_url"
+                  RESOLVED_SHA256="$sdist_sha"
+                elif [[ -n "$latest" && "$latest" != "$current" ]]; then
+                  # Homebrew's PyPI resource resolver enforces a 1-day cooldown
+                  # (--uploaded-prior-to=P1D). Wait until the sdist ages past
+                  # 24h instead of failing the scheduled check.
                   local age_seconds
                   age_seconds="$(python3 -c 'import datetime, sys; ts = datetime.datetime.fromisoformat(sys.argv[1].replace("Z", "+00:00")); print(int((datetime.datetime.now(datetime.timezone.utc) - ts).total_seconds()))' "$sdist_uploaded")"
                   if (( age_seconds < 86400 )); then
@@ -106,9 +122,10 @@ jobs:
               echo "::error::Could not read the latest version from $upstream" >&2
               return 1
             fi
-            echo "$latest"
+            RESOLVED_VERSION="$latest"
           }
 
+          tap_repo="$(brew --repository 1solomonwakhungu/tap)"
           updates='[]'
           matched=false
           failed=false
@@ -122,12 +139,14 @@ jobs:
             info="$(brew info --json=v2 "1solomonwakhungu/tap/$formula")"
             current="$(jq -r '.formulae[0].versions.stable' <<<"$info")"
             current_url="$(jq -r '.formulae[0].urls.stable.url' <<<"$info")"
+            formula_resources="$(grep -c '^[[:space:]]*resource "' "$tap_repo/Formula/$formula.rb" || true)"
 
-            if ! latest="$(latest_version "$source" "$upstream" "$current" "$current_url")"; then
+            if ! latest_version "$source" "$upstream" "$current" "$current_url" "$python_package" "$formula_resources"; then
               echo "::error::Could not check $formula; skipping it"
               failed=true
               continue
             fi
+            latest="$RESOLVED_VERSION"
             if [[ -z "$latest" ]]; then
               echo "$formula: formula $current, no bumpable release yet (missing sdist, asset, or inside 24h PyPI cooldown); skipping"
               continue
@@ -140,8 +159,10 @@ jobs:
               updates="$(jq -c \
                 --arg formula "$formula" \
                 --arg version "$latest" \
-                --arg python_package "$python_package" \
-                '. + [{formula: $formula, version: $version, python_package: $python_package}]' <<<"$updates")"
+                --arg python_package "$RESOLVED_PYTHON_PKG" \
+                --arg url "$RESOLVED_URL" \
+                --arg sha256 "$RESOLVED_SHA256" \
+                '. + [{formula: $formula, version: $version, python_package: $python_package, url: $url, sha256: $sha256}]' <<<"$updates")"
             fi
           done
 
@@ -175,5 +196,7 @@ jobs:
       formula: ${{ matrix.formula }}
       version: ${{ matrix.version }}
       python-package: ${{ matrix.python_package }}
+      url: ${{ matrix.url }}
+      sha256: ${{ matrix.sha256 }}
       # Commit only what was tested against main.
       commit: ${{ !inputs.dry-run && github.ref == 'refs/heads/main' }}
