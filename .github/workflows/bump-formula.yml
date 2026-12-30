@@ -16,6 +16,14 @@ on:
         description: Python package name, to also regenerate the formula's resources
         type: string
         default: ""
+      url:
+        description: Explicit source archive URL (used for zero-dependency PyPI formulae)
+        type: string
+        default: ""
+      sha256:
+        description: Explicit source archive SHA-256 (paired with url)
+        type: string
+        default: ""
       commit:
         description: Commit the tested formula to main
         type: boolean
@@ -36,16 +44,46 @@ jobs:
           FORMULA: ${{ inputs.formula }}
           VERSION: ${{ inputs.version }}
           PYTHON_PACKAGE: ${{ inputs.python-package }}
+          SOURCE_URL: ${{ inputs.url }}
+          SOURCE_SHA256: ${{ inputs.sha256 }}
         run: |
           set -euo pipefail
-          args=(--write-only --no-audit --version "$VERSION")
-          if [[ -n "$PYTHON_PACKAGE" ]]; then
-            # Also regenerates the formula's Python resource blocks.
-            args+=(--python-package-name "$PYTHON_PACKAGE")
+          if [[ -n "$SOURCE_URL" && -n "$SOURCE_SHA256" && -z "$PYTHON_PACKAGE" ]]; then
+            # Zero-dependency PyPI formula: update url and sha256 directly instead of
+            # calling brew bump-formula-pr, which always runs PyPI.update_python_resources!
+            # (enforcing pip's 24h --uploaded-prior-to=P1D cooldown on the main package too).
+            # The test job still runs brew audit --strict, install, and test before commit.
+            formula_file="Formula/$FORMULA.rb"
+            url_count="$(grep -c '^  url "' "$formula_file" || true)"
+            sha_count="$(grep -c '^  sha256 "' "$formula_file" || true)"
+            if [[ "$url_count" != "1" || "$sha_count" != "1" ]]; then
+              echo "::error::$formula_file must have exactly one url line ($url_count) and one sha256 line ($sha_count) at two-space indent"
+              exit 1
+            fi
+            python3 - "$formula_file" "$SOURCE_URL" "$SOURCE_SHA256" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          formula_path = Path(sys.argv[1])
+          new_url, new_sha = sys.argv[2], sys.argv[3]
+          text = formula_path.read_text(encoding="utf-8")
+          text, n_url = re.subn(r'^  url ".*"$', lambda _: f'  url "{new_url}"', text, flags=re.M)
+          text, n_sha = re.subn(r'^  sha256 ".*"$', lambda _: f'  sha256 "{new_sha}"', text, flags=re.M)
+          if n_url != 1 or n_sha != 1:
+              raise SystemExit(f"Expected 1 url and 1 sha256 line, replaced {n_url} and {n_sha}")
+          formula_path.write_text(text, encoding="utf-8")
+          PY
+          else
+            args=(--write-only --no-audit --version "$VERSION")
+            if [[ -n "$PYTHON_PACKAGE" ]]; then
+              # Also regenerates the formula's Python resource blocks.
+              args+=(--python-package-name "$PYTHON_PACKAGE")
+            fi
+            brew bump-formula-pr "${args[@]}" "1solomonwakhungu/tap/$FORMULA"
           fi
-          brew bump-formula-pr "${args[@]}" "1solomonwakhungu/tap/$FORMULA"
           git diff --exit-code --quiet -- "Formula/$FORMULA.rb" && {
-            echo "::error::brew bump-formula-pr left Formula/$FORMULA.rb unchanged"
+            echo "::error::Formula/$FORMULA.rb was left unchanged"
             exit 1
           }
           git diff -- "Formula/$FORMULA.rb"
